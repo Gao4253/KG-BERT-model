@@ -1,0 +1,42 @@
+import torch
+import torch.nn as nn
+from transformers import AutoModel, AutoTokenizer
+
+class EducationalTextClassifier(nn.Module):
+    """
+    A classifier for educational text, distinguishing between human-written and AI-collaborated texts.
+    """
+    def __init__(self, model_name="bert-base-uncased", num_labels=6, dropout_rate=0.1):
+        super(EducationalTextClassifier, self).__init__()
+        self.num_labels = num_labels
+        
+        # Load pre-trained language model as feature extractor
+        self.encoder = AutoModel.from_pretrained(model_name)
+        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+        
+        # Define a dropout layer for regularization
+        self.dropout = nn.Dropout(dropout_rate)
+        
+        # Define the final classification layer
+        self.classifier = nn.Linear(self.encoder.config.hidden_size, num_labels)
+        
+    def forward(self, input_ids, attention_mask, labels=None):
+        # Get the contextualized embeddings from the encoder
+        outputs = self.encoder(input_ids=input_ids, attention_mask=attention_mask)
+        
+        # Use the embedding of the [CLS] token for classification
+        pooled_output = outputs.last_hidden_state[:, 0, :]
+        
+        # Apply dropout
+        pooled_output = self.dropout(pooled_output)
+        
+        # Pass through the classifier
+        logits = self.classifier(pooled_output)
+        
+        # Calculate loss if labels are provided (for training)
+        loss = None
+        if labels is not None:
+            loss_fct = nn.CrossEntropyLoss()
+            loss = loss_fct(logits.view(-1, self.num_labels), labels.view(-1))
+            
+        return {'loss': loss, 'logits': logits}
